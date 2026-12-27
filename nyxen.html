@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NYXEN — Not made to blend in.</title>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bk:#050505;--ch:#111;--sv:#C6C6C6;--wh:#F2F2F2;--gr:#777;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;margin:0}html{scroll-behavior:smooth;scroll-padding-top:90px}
+body{background:var(--bk);color:var(--wh);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:hidden}
+h1,h2,h3,.dis{font-family:Anton,Impact,'Arial Narrow',sans-serif;font-weight:400;text-transform:uppercase;letter-spacing:.02em;line-height:.95}
+a{color:inherit;text-decoration:none}button,input,select,textarea{font:inherit;color:inherit}
+.btn{background:var(--wh);color:var(--bk);border:0;padding:14px 22px;font-weight:600;letter-spacing:.12em;font-size:12px;text-transform:uppercase;cursor:pointer;min-height:44px}
+.btn.o{background:none;color:var(--wh);border:1px solid var(--sv)}.btn:disabled{opacity:.35;cursor:not-allowed}
+input,select,textarea{background:var(--ch);border:1px solid #2a2a2a;padding:12px;width:100%;border-radius:0;min-height:44px}
+#ld{position:fixed;inset:0;background:var(--bk);z-index:99;display:grid;place-items:center;font-size:18vw;transition:opacity .6s}
+#ann{background:var(--ch);color:var(--sv);font-size:11px;letter-spacing:.25em;overflow:hidden;white-space:nowrap;padding:8px 0;position:relative;z-index:5}
+#ann div{display:inline-block;animation:mq 30s linear infinite}@keyframes mq{to{transform:translateX(-50%)}}
+header{position:sticky;top:0;z-index:20;background:rgba(5,5,5,.85);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid #1c1c1c}
+header .dis{font-size:26px}nav{display:flex;gap:16px;font-size:11px;letter-spacing:.15em;text-transform:uppercase;color:var(--sv);overflow-x:auto;white-space:nowrap;margin:0 12px}
+#gl{position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+section{position:relative;z-index:2;padding:72px 16px}.solid{background:var(--bk)}
+#hero{min-height:88vh;display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:48px}
+#hero h1{font-size:30vw;color:transparent;-webkit-text-stroke:1px var(--sv);opacity:.9}
+#hero p.t{font:400 5vw Anton,sans-serif;font-size:clamp(22px,5vw,44px);text-transform:uppercase}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
+.stm h2{font-size:clamp(40px,12vw,120px);margin:6px 0;color:var(--wh)}.stm h2:nth-child(even){color:transparent;-webkit-text-stroke:1px var(--sv);text-align:right}
+.bar{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:20px 0}.bar input:first-child{grid-column:1/-1}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(min-width:800px){.grid{grid-template-columns:repeat(4,1fr)}}
+.card{background:var(--ch);cursor:pointer;position:relative}.img{aspect-ratio:1;background:linear-gradient(135deg,#2b2b2b,#8a8a8a 45%,#1a1a1a 60%,#555);display:grid;place-items:center;overflow:hidden;color:#000;font:400 22px Anton;text-align:center;padding:8px}
+.img img{width:100%;height:100%;object-fit:cover;transition:transform .5s}.card:hover img{transform:scale(1.06)}
+.card .i{padding:10px 10px 14px;font-size:13px}.card b{display:block;text-transform:uppercase;letter-spacing:.05em}.card small{color:var(--gr)}
+.tag{position:absolute;top:8px;left:8px;background:var(--bk);color:var(--sv);font-size:10px;letter-spacing:.15em;padding:3px 7px}
+.wl{position:absolute;top:4px;right:4px;background:none;border:0;font-size:20px;width:40px;height:40px;cursor:pointer}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:50;display:none;justify-content:flex-end}.ov.on{display:flex}
+.pn{background:var(--ch);width:min(480px,100%);height:100%;overflow:auto;padding:20px;padding-top:calc(20px + env(safe-area-inset-top,0px));padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
+.pn.c{margin:auto;height:auto;max-height:92%}.ln{display:flex;gap:10px;align-items:center;border-bottom:1px solid #222;padding:10px 0;font-size:13px}.ln .img{width:56px;font-size:9px;flex:none}
+.q button{background:none;border:1px solid #333;width:36px;height:36px;cursor:pointer}.q span{display:inline-block;width:28px;text-align:center}
+details{border-bottom:1px solid #222;padding:14px 0}summary{cursor:pointer;text-transform:uppercase;letter-spacing:.08em;font-size:13px}details p{color:var(--sv);margin-top:8px}
+form{display:grid;gap:10px}.tl{display:flex;justify-content:space-between;font-size:10px;letter-spacing:.08em;color:var(--gr);margin-top:16px;text-transform:uppercase;gap:4px}.tl .a{color:var(--wh)}
+footer{position:relative;z-index:2;background:var(--bk);padding:48px 16px;border-top:1px solid #1c1c1c}footer .dis{font-size:22vw;color:#161616}
+footer nav{margin:12px 0;flex-wrap:wrap}.nt{color:var(--gr);font-size:12px}h2.s{font-size:clamp(34px,9vw,64px);margin-bottom:8px}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--wh);color:var(--bk);padding:10px 18px;font-size:12px;z-index:90;display:none}
+.rv{opacity:0;transform:translateY(24px);transition:.8s}.rv.on{opacity:1;transform:none}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}html{scroll-behavior:auto}}
+
+#hero{justify-content:center;text-align:center;align-items:center}
+#hero h1{font-size:min(27vw,36vh);line-height:1.15}
+header{flex-wrap:wrap}#cb{white-space:nowrap}
+@media(max-width:820px){header nav{order:3;width:100%;margin:12px 0 0;display:flex}}
+</style></head><body>
+<div id="ld" class="dis">NYXEN</div>
+<div id="ann"><div id="annt"></div></div>
+<header><a href="#top" class="dis">NYXEN</a>
+<nav><a href="#shop">Shop</a><a href="#about">Manifesto</a><a href="#care">Care</a><a href="#track">Track</a><a href="/orders">My orders</a><a href="/reviews">Reviews</a>__ADMIN__<form method="post" action="/logout"><button style="color:inherit;font:inherit;text-transform:uppercase">Log out</button></form></nav>
+<button class="btn o" id="cb" style="padding:8px 12px">Cart 0</button></header>
+<canvas id="gl"></canvas>
+
+<section id="hero"><p class="nt" style="letter-spacing:.3em">ACCESSORIES FOR A DIFFERENT FREQUENCY</p>
+<h1 class="dis">NYXEN</h1><p class="t">Not made to blend in.</p>
+<div class="row"><a href="#shop" class="btn">Shop collection</a><a href="#about" class="btn o">Explore NYXEN</a></div></section>
+
+<section id="about" class="stm"><h2 class="rv">Wear your own reality.</h2><h2 class="rv">Made for the unordinary.</h2><h2 class="rv">Your style. Your rules.</h2><h2 class="rv">Not here to follow.</h2>
+<p class="nt rv" style="max-width:420px;margin-top:24px">NYXEN is chrome, shadow and signal. Built for people who’d rather be remembered than matched.</p></section>
+
+<section id="drop" class="solid" style="display:none"><h2 class="s">Next drop</h2><p class="dis" id="cd" style="font-size:clamp(36px,10vw,80px)"></p></section>
+
+<section id="shop" class="solid"><h2 class="s">The collection</h2>
+<p class="nt">Limited stock. When it’s gone, it’s gone.</p>
+<div class="bar"><input id="q" placeholder="Search" aria-label="Search">
+<select id="cat" aria-label="Category"></select>
+<select id="sort" aria-label="Sort"><option value="n">Newest</option><option value="a">Price: low to high</option><option value="d">Price: high to low</option></select>
+<select id="pr" aria-label="Price"><option value="0">Any price</option><option value="1000">Under ₹1,000</option><option value="2000">Under ₹2,000</option></select>
+<label class="nt" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="av" style="width:20px;min-height:0"> In stock only</label>
+<label class="nt" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="wo" style="width:20px;min-height:0"> Wishlist</label></div>
+<div class="grid" id="g"></div><p id="em" class="nt" style="display:none">Nothing matches.</p></section>
+
+<section id="care" class="solid"><h2 class="s">Customer care</h2>
+<p class="nt">Replies come via WhatsApp or email.</p>
+<div class="row"><a class="btn" id="wa" target="_blank" rel="noopener">WhatsApp us</a></div>
+<div style="margin:24px 0">
+<details><summary>Shipping &amp; delivery</summary><p>Check My orders for dispatch updates. Orders arrive within 7–8 days of confirmation. __OFFER__</p></details>
+<details><summary>Returns &amp; exchange</summary><p>Message us with your order ID if something isn’t right. Policy details to be set by the owner.</p></details>
+<details><summary>Order cancellation</summary><p>Contact us with your order ID before it ships.</p></details>
+<details><summary>Product questions</summary><p>Ask us on WhatsApp for sizing, materials or availability.</p></details></div>
+<form id="cf"><input name="n" placeholder="Name" required><input name="c" placeholder="Email or phone" required><input name="o" placeholder="Order ID (optional)">
+<select name="t"><option>Order</option><option>Shipping</option><option>Product</option><option>Other</option></select>
+<textarea name="m" rows="4" placeholder="Message" required></textarea><button class="btn">Send inquiry</button></form></section>
+
+<section id="track" class="solid"><h2 class="s">Track order</h2>
+<form id="tf" action="/orders" style="grid-template-columns:1fr auto"><input id="tid" name="id" placeholder="NX-XXXXXX" required><button class="btn">Track</button></form>
+<div id="tr" class="nt" style="margin-top:12px"></div></section>
+
+<footer><p class="dis" style="font-size:28px">NYXEN</p><p class="nt">Not made to blend in.</p>
+<p class="nt" style="margin-top:10px">Kousthubha Residency, Flat No. 117, 1st Floor<br>Opposite Chittarama Temple<br>Hyderabad, Telangana 500055</p>
+<nav><a href="#shop">Shop</a><a href="#about">About</a><a href="#care">Customer care</a><a href="#track">Track order</a><a id="ig" target="_blank" rel="noopener">Instagram</a></nav>
+<form id="nf" style="grid-template-columns:1fr auto;max-width:420px"><input type="email" id="ne" placeholder="Email for drop alerts" required><button class="btn o">Notify me</button></form>
+<p class="dis">NYXEN</p></footer>
+
+<div class="ov" id="cart"><div class="pn"><div class="row" style="justify-content:space-between;margin:0"><h2 class="s">Your cart</h2><button class="btn o" data-x>Close</button></div><div id="cl"></div></div></div>
+<div class="ov" id="pd"><div class="pn c" id="pb"></div></div>
+<div id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ===== OWNER CONFIG: edit these =====
+const CFG={wa:"919441781460",email:"nyxen.official011@gmail.com",ig:"https://www.instagram.com/nyxen.official_011",ship:__FEE__,free:2000,gst:0,minCode:800,codes:{NEW:99,CHROME:99},drop:null /* e.g. "2027-01-15T18:00:00+05:30" */,pay:[]};
+const CATS=["Chrome Eyewear","Necklaces","Rings","Bracelets","Accessories","Wallets","Miscellaneous"];
+// img: add image URLs/data to show real photos. PLACEHOLDER items are not real products.
+const P=__PRODUCTS__;
+// ===================================
+const $=s=>document.querySelector(s),inr=n=>"₹"+n.toLocaleString("en-IN");
+const ld=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let cart=ld("nx_c__UID__")||{},wl=ld("nx_w__UID__")||[],code="";
+for(const i of Object.keys(cart)){
+ const stock=P.find(p=>p.id==i)?.s
+ if(!stock || !(cart[i]>0))delete cart[i];else cart[i]=Math.min(stock,cart[i])
+}
+CFG.pay=__PAY__;
+const RM=matchMedia("(prefers-reduced-motion:reduce)").matches;
+const toast=t=>{const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display="none",2200)};
+const M=["NYXEN — BUILT DIFFERENT.","THE NEW ERA OF ACCESSORIES.","EXPLORE THE COLLECTION.","DARKNESS NEVER GOES OUT OF STYLE.","__OFFER__".toUpperCase()];
+$("#annt").textContent=(M.join("   ·   ")+"   ·   ").repeat(4);
+$("#wa").href="https://wa.me/"+CFG.wa;$("#ig").href=CFG.ig;
+$("#cat").innerHTML='<option value="">All categories</option>'+CATS.map(c=>`<option>${c}</option>`).join("");
+const art=(p,i=0)=>p.img[i]?`<img src="${p.img[i]}" alt="${p.n}" loading="lazy">`:"NYXEN";
+const sold=p=>p.s<1;
+function grid(){
+ let l=P.filter(p=>(!$("#q").value||p.n.toLowerCase().includes($("#q").value.toLowerCase()))&&(!$("#cat").value||p.c===$("#cat").value)&&(!+$("#pr").value||p.p<=+$("#pr").value)&&(!$("#av").checked||!sold(p))&&(!$("#wo").checked||wl.includes(p.id)));
+ const s=$("#sort").value;if(s=="a")l.sort((a,b)=>a.p-b.p);if(s=="d")l.sort((a,b)=>b.p-a.p);if(s=="n")l.sort((a,b)=>b.id-a.id);
+ $("#g").innerHTML=l.map(p=>`<div class="card" data-id="${p.id}"><div class="img">${art(p)}</div>${sold(p)?'<span class="tag">SOLD OUT</span>':p.tag?`<span class="tag">${p.tag}</span>`:""}<button class="wl" data-w="${p.id}" aria-label="Wishlist">${wl.includes(p.id)?"♥":"♡"}</button><div class="i"><b>${p.n}</b><small>${p.c}</small><br>${inr(p.p)}</div></div>`).join("");
+ $("#em").style.display=l.length?"none":"block"}
+["q","cat","sort","pr","av","wo"].forEach(i=>$("#"+i).addEventListener("input",grid));
+$("#g").addEventListener("click",e=>{const w=e.target.closest("[data-w]");if(w){const i=+w.dataset.w;wl=wl.includes(i)?wl.filter(x=>x!=i):[...wl,i];sv("nx_w__UID__",wl);grid();return}
+ const c=e.target.closest(".card");if(c)detail(+c.dataset.id)});
+function detail(id){const p=P.find(x=>x.id==id);let q=1;
+ const rel=P.filter(x=>x.c==p.c&&x.id!=id).length;
+ $("#pb").innerHTML=`<div class="img" id="mi" style="font-size:40px">${art(p)}</div><div class="row">${p.img.map((_,i)=>`<button class="btn o" data-i="${i}" style="padding:6px 10px">${i+1}</button>`).join("")}</div>
+ <h2 class="s" style="margin-top:16px">${p.n}</h2><p>${inr(p.p)} · <span class="nt">${p.c}</span></p><p style="margin:10px 0">${p.d}</p>
+ <p class="nt">${sold(p)?"SOLD OUT":p.s<=3?`Only ${p.s} left`:"In stock"} · Delivery in 7–8 days after confirmation.</p>
+ <div class="q" style="margin:14px 0"><button data-m="-1">−</button><span id="qq">1</span><button data-m="1">+</button></div>
+ <div class="row"><button class="btn" id="ad" ${sold(p)?"disabled":""}>${sold(p)?"Sold out":"Add to cart"}</button><button class="btn o" data-x>Close</button></div>`;
+ $("#pd").classList.add("on");
+ $("#pb").onclick=e=>{const m=e.target.closest("[data-m]");if(m){q=Math.max(1,Math.min(p.s,q+ +m.dataset.m));$("#qq").textContent=q}
+  const i=e.target.closest("[data-i]");if(i)$("#mi").innerHTML=art(p,+i.dataset.i);
+  if(e.target.id=="ad"){add(id,q);$("#pd").classList.remove("on")}}}
+function add(id,n){const p=P.find(x=>x.id==id);cart[id]=Math.min(p.s,(cart[id]||0)+n);sv("nx_c__UID__",cart);cnt();toast("Added to cart")}
+function cnt(){$("#cb").textContent="Cart "+Object.values(cart).reduce((a,b)=>a+b,0)}
+function totals(){const sub=Object.entries(cart).reduce((a,[i,q])=>a+q*P.find(x=>x.id==i).p,0);const dc=code&&sub>=CFG.minCode?CFG.codes[code]:0,gst=Math.round((sub-dc)*CFG.gst/100),sh=sub?(sub>CFG.free?0:CFG.ship):0;return{sub,dc,gst,sh,t:sub?sub-dc+gst+sh:0}}
+function rc(){const k=Object.keys(cart).filter(i=>P.find(x=>x.id==i));
+ if(!k.length){$("#cl").innerHTML='<p class="dis" style="font-size:34px;margin:30px 0">Your cart is empty.</p><button class="btn" data-x data-go="#shop">Explore collection</button>';return}
+ const t=totals();
+ $("#cl").innerHTML=k.map(i=>{const p=P.find(x=>x.id==i);return`<div class="ln"><div class="img">${art(p)}</div><div style="flex:1"><b>${p.n}</b><br>${inr(p.p)}<div class="q"><button data-c="${i}" data-d="-1">−</button><span>${cart[i]}</span><button data-c="${i}" data-d="1">+</button> <button data-c="${i}" data-d="0" style="width:auto;padding:0 8px">Remove</button></div></div></div>`}).join("")+
+ `<p class="nt" style="margin-top:12px">Use NEW or CHROME for ₹99 off ₹800+. __OFFER__</p><div class="row" style="flex-wrap:nowrap"><input id="cc" placeholder="Promo code" value="${code}" style="text-transform:uppercase"><button class="btn o" id="ap">Apply</button></div><p style="margin-top:14px">Subtotal ${inr(t.sub)}<br>${t.dc?`Code ${code} −${inr(t.dc)}<br>`:""}Delivery ${t.sh?inr(t.sh):"FREE"}<br><b>Total ${inr(t.t)}</b></p><div class="row"><button class="btn" id="co">Checkout</button><button class="btn o" data-x data-go="#shop">Continue shopping</button></div>`}
+$("#cb").onclick=()=>{rc();$("#cart").classList.add("on")};
+document.addEventListener("click",e=>{if(e.target.closest("[data-x]")){document.querySelectorAll(".ov").forEach(o=>o.classList.remove("on"));const g=e.target.closest("[data-go]");if(g)location.hash=g.dataset.go}
+ if(e.target.classList.contains("ov"))e.target.classList.remove("on")});
+$("#cl").addEventListener("click",e=>{const b=e.target.closest("[data-c]");if(b){const i=b.dataset.c,d=+b.dataset.d,p=P.find(x=>x.id==i);if(!d)delete cart[i];else{cart[i]=Math.min(p.s,cart[i]+d);if(cart[i]<1)delete cart[i]}sv("nx_c__UID__",cart);cnt();rc()}
+ if(e.target.id=="ap"){const v=$("#cc").value.trim().toUpperCase(),t=totals();if(!v){code="";rc();return}if(!CFG.codes.hasOwnProperty(v)){toast("Invalid code");return}if(t.sub<CFG.minCode){toast("Minimum order "+inr(CFG.minCode)+" for this code");return}code=v;toast("Code applied");rc();return}
+ if(e.target.id=="co")checkout()});
+function checkout(){const t=totals();
+ $("#pb").innerHTML=`<h2 class="s">Checkout</h2><form id="ck" method="post" action="/checkout"><input name="n" placeholder="Full name" required><input name="ph" type="tel" placeholder="Phone" required pattern="[0-9+ ]{10,15}"><input name="em" type="email" placeholder="Email (optional)"><textarea name="ad" rows="2" placeholder="Full delivery address" required></textarea><input name="ci" placeholder="City" required><input name="st" placeholder="State" required><input name="pn" placeholder="Postal code" required pattern="[0-9]{6}"><input type="hidden" name="py" value="${CFG.pay[0]||''}"><small>UPI only · Razorpay test mode. No real charge or shipment.</small><textarea name="no" rows="2" placeholder="Order notes (optional)"></textarea>
+ <p class="nt">Total ${inr(t.t)}${t.sh?"":" (free delivery)"}. Your order will be saved in My orders.</p><button class="btn" ${CFG.pay.length?"":"disabled"}>${CFG.pay.length?"Continue to UPI":"UPI unavailable"}</button></form>`;
+ $("#cart").classList.remove("on");$("#pd").classList.add("on");
+ for(const [name,value] of Object.entries({cart:JSON.stringify(cart),code,total:t.t,key:crypto.randomUUID()})){
+ const el=document.createElement("input");el.type="hidden";el.name=name;el.value=value;$("#ck").append(el)
+ }}
+$("#cf").onsubmit=e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));
+ location.href=`mailto:${CFG.email}?subject=${encodeURIComponent("Inquiry: "+f.t)}&body=${encodeURIComponent(`${f.m}\n\nFrom: ${f.n} (${f.c})\nOrder: ${f.o||"-"}`)}`};
+$("#nf").onsubmit=e=>{e.preventDefault();location.href=`mailto:${CFG.email}?subject=Drop%20alerts&body=${encodeURIComponent("Please notify "+$("#ne").value)}`};
+if(CFG.drop){const d=new Date(CFG.drop);$("#drop").style.display="block";const u=()=>{const s=Math.max(0,d-Date.now())/1e3|0;$("#cd").textContent=s?`${s/86400|0}d ${s/3600%24|0}h ${s/60%60|0}m ${s%60|0}s`:"Live now"};u();setInterval(u,1e3)}
+const io=new IntersectionObserver(a=>a.forEach(x=>x.isIntersecting&&x.target.classList.add("on")),{threshold:.2});document.querySelectorAll(".rv").forEach(e=>io.observe(e));
+grid();cnt();
+addEventListener("load",()=>setTimeout(()=>{$("#ld").style.opacity=0;setTimeout(()=>$("#ld").remove(),600)},500));
+// ===== 3D chrome sunglasses =====
+(function(){if(!window.THREE)return;const T=THREE,cv=$("#gl");let r;
+ try{r=new T.WebGLRenderer({canvas:cv,alpha:true,antialias:true})}catch(e){return}
+ r.setPixelRatio(Math.min(devicePixelRatio,1.5));const sc=new T.Scene(),cam=new T.PerspectiveCamera(35,1,.1,50);cam.position.z=7;
+ const c=document.createElement("canvas");c.width=512;c.height=256;const x=c.getContext("2d"),g=x.createLinearGradient(0,0,0,256);
+ g.addColorStop(0,"#fff");g.addColorStop(.45,"#555");g.addColorStop(.5,"#050505");g.addColorStop(1,"#999");x.fillStyle=g;x.fillRect(0,0,512,256);
+ x.fillStyle="#fff";[60,200,340,450].forEach(a=>x.fillRect(a,40,22,170));
+ const tx=new T.CanvasTexture(c);tx.mapping=T.EquirectangularReflectionMapping;sc.environment=new T.PMREMGenerator(r).fromEquirectangular(tx).texture;
+ const rr=(w,h,k)=>{const s=new T.Shape(),a=-w/2,b=-h/2;s.moveTo(a+k,b);s.lineTo(-a-k,b);s.quadraticCurveTo(-a,b,-a,b+k);s.lineTo(-a,-b-k);s.quadraticCurveTo(-a,-b,-a-k,-b);s.lineTo(a+k,-b);s.quadraticCurveTo(a,-b,a,-b-k);s.lineTo(a,b+k);s.quadraticCurveTo(a,b,a+k,b);return s};
+ const ch=new T.MeshStandardMaterial({color:0xe8e8e8,metalness:1,roughness:.1}),ln=new T.MeshStandardMaterial({color:0x080808,metalness:.9,roughness:.04,transparent:true,opacity:.92});
+ const G=new T.Group(),o=rr(1.7,.95,.35);o.holes.push(rr(1.45,.7,.25));
+ [-1,1].forEach(s=>{const f=new T.Mesh(new T.ExtrudeGeometry(o,{depth:.14,bevelEnabled:true,bevelSize:.03,bevelThickness:.03,bevelSegments:3,curveSegments:8}),ch);f.position.set(s*1,0,-.07);G.add(f);
+  const l=new T.Mesh(new T.ExtrudeGeometry(rr(1.5,.75,.27),{depth:.03,bevelEnabled:false}),ln);l.position.set(s*1,0,0);G.add(l);
+  const t=new T.Mesh(new T.CylinderGeometry(.04,.04,1.9,12),ch);t.rotation.x=Math.PI/2;t.position.set(s*1.85,.15,-.95);G.add(t)});
+ const br=new T.Mesh(new T.CylinderGeometry(.05,.05,.4,12),ch);br.rotation.z=Math.PI/2;br.position.y=.2;G.add(br);sc.add(G);
+ sc.add(new T.AmbientLight(0xffffff,.3));const dl=new T.DirectionalLight(0xffffff,1.2);dl.position.set(3,4,5);sc.add(dl);
+ const rs=()=>{r.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();G.scale.setScalar(innerWidth<700?.75:1.1)};rs();addEventListener("resize",rs);
+ let t0=0;(function f(t){requestAnimationFrame(f);const y=scrollY,h=innerHeight;if(y>h*2.6)return;
+  const p=y/h;G.rotation.y=(RM?0:Math.sin(t/2500)*.3)+p*2.2;G.rotation.x=.15+p*.5;G.position.y=.25-p*.5+(RM?0:Math.sin(t/1200)*.06);
+  cv.style.opacity=Math.max(0,1-Math.max(0,p-1.6)*2);r.render(sc,cam)})(0)})();
+</script></body></html>
