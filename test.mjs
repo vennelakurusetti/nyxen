@@ -3,7 +3,7 @@ import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 const origin='http://127.0.0.1:3189'
 const admin={email:'admin@example.com',password:'test-password-123'}
-const child=spawn(process.execPath,['--import','./mock-razorpay.mjs','server.mjs'],{env:{...process.env,HOST:'127.0.0.1',PUBLIC_URL:origin,PORT:'3189',NODE_ENV:'test',GMAIL_USER:'store@example.com',FREE_DELIVERY:'0',DB_PATH:':memory:',ADMIN_EMAIL:admin.email,ADMIN_PASSWORD:admin.password,STRIPE_SECRET_KEY:'',RAZORPAY_KEY_ID:'rzp_test_sample',RAZORPAY_KEY_SECRET:'mocksecret'},stdio:['ignore','pipe','inherit','ipc']})
+const child=spawn(process.execPath,['--import','./mock-razorpay.mjs','server.mjs'],{env:{...process.env,HOST:'127.0.0.1',PUBLIC_URL:origin,PORT:'3189',NODE_ENV:'test',GMAIL_USER:'store@example.com',FREE_DELIVERY:'0',DATABASE_URL:'',ADMIN_EMAIL:admin.email,ADMIN_PASSWORD:admin.password,STRIPE_SECRET_KEY:'',RAZORPAY_KEY_ID:'rzp_test_sample',RAZORPAY_KEY_SECRET:'mocksecret'},stdio:['ignore','pipe','inherit','ipc']})
 try{
 await Promise.race([once(child.stdout,'data'),once(child,'exit').then(()=>{throw Error('startup failed')})])
 let cookie=''
@@ -18,6 +18,7 @@ async function request(path,data,status=data?303:200){
 await request('/',null,303)
 await request('/signup',{...admin,email:'customer@example.com'})
 const customer=cookie
+await request('/signup',{...admin,email:'customer@example.com'},400)
 const sent=[]
 child.on('message',msg=>sent.push(msg))
 const shop=await request('/')
@@ -26,6 +27,8 @@ assert(!shop.includes('__PRODUCTS__'))
 await request('/admin',null,403)
 await request('/reviews',{pid:1,rating:4,body:'<good>'})
 assert((await request('/reviews')).includes('&lt;good&gt;'))
+await request('/reviews',{pid:1,rating:5,body:'Replacement review'})
+assert(!(await request('/reviews')).includes('&lt;good&gt;'))
 const order={n:'Buyer',ph:'1234567890',ad:'Street',ci:'City',st:'State',pn:'500001',key:'test',cart:'{"1":2}',code:'NEW',total:1579,py:'Cash on Delivery'}
 const sandbox={...order,py:'Razorpay (test only)',key:'testpay'}
 await request('/checkout',sandbox)

@@ -1,12 +1,22 @@
 # NYXEN
 
+## Render with external PostgreSQL
+
+Connect the main branch as a Docker web service. Set DATABASE_URL to your provider's PostgreSQL connection string including its TLS options. Set ADMIN_EMAIL and ADMIN_PASSWORD (12 or more characters). Use the secret settings in Render. Render supplies RENDER_EXTERNAL_URL automatically. Remove a stale PUBLIC_URL or set it to your exact custom HTTPS origin without a trailing slash.
+
+The app creates its tables and seeds the three catalog products on first startup. Use a dedicated empty database. Existing local accounts, reviews and orders are not copied. The database must remain available independently of the web service. No disk or DB_PATH is needed. Omit Razorpay keys for the production preview. Render Free blocks Gmail SMTP, so leave Gmail credentials unset there.
+
+## Local development
+
+Run npm ci. Configure DATABASE_URL for a separate development database. Integration tests use disposable in-memory PostgreSQL via PGlite and do not connect to the hosted database.
+
 Run node --env-file=.env server.mjs with Node 26. Open http://localhost:3000 or the configured PORT. Run node test.mjs for isolated tests.
 
 ## UPI only
 
 Local checkout requires RAZORPAY_KEY_ID starting with rzp_test_ and RAZORPAY_KEY_SECRET. Use success@razorpay for a simulated UPI payment. No real payments or shipments occur. Test orders leave inventory and carts intact. Historical orders remain visible.
 
-The production Docker build is preview only with checkout disabled. Before taking real orders, implement live UPI payment capture verification, inventory reservations and fulfillment. Configure HTTPS, PUBLIC_URL, ADMIN_EMAIL, ADMIN_PASSWORD and a persistent writable /data volume. Keep .env and SQLite files private. Shipping is ₹80 or free above ₹2,000.
+The production Docker build is preview only with checkout disabled. Before taking real orders, implement live UPI payment capture verification, inventory reservations and fulfillment. Keep .env and database credentials private. Shipping is ₹80 or free above ₹2,000.
 
 The administrator email is a site login. The password comes from ADMIN_PASSWORD. Changing the email in .env alone would provision a second admin, so rename the database account as well. Customer inquiries use the separate mailto link in nyxen.html.
 

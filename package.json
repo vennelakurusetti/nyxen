@@ -1,5 +1,13 @@
 {
   "dependencies": {
-    "nodemailer": "^11.4.1"
+    "nodemailer": "^11.4.1",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node test.mjs"
   }
 }

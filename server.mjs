@@ -1,41 +1,70 @@
 import {createServer} from 'node:http'
-import {DatabaseSync} from 'node:sqlite'
+import pg from 'pg'
 import {randomBytes,scrypt,timingSafeEqual,createHmac} from 'node:crypto'
 import {promisify} from 'node:util'
 import {readFileSync} from 'node:fs'
 import nodemailer from 'nodemailer'
-const env=process.env, port=env.PORT||3000, origin=env.PUBLIC_URL||'http://localhost:'+port
+const env=process.env, port=env.PORT||3000, origin=env.PUBLIC_URL||env.RENDER_EXTERNAL_URL||'http://localhost:'+port
 const production=env.NODE_ENV==='production'
 if(production){
  if(!origin.startsWith('https://')||new URL(origin).origin!==origin)throw Error('Set PUBLIC_URL to the HTTPS origin without a trailing slash')
- if(!env.DB_PATH||env.DB_PATH===':memory:'||!env.ADMIN_EMAIL?.trim()||!env.ADMIN_PASSWORD)throw Error('Configure persistent DB_PATH and admin credentials')
+ if(!env.DATABASE_URL||!env.ADMIN_EMAIL?.trim()||!env.ADMIN_PASSWORD)throw Error('Configure DATABASE_URL and admin credentials')
  if(env.RAZORPAY_KEY_ID||env.RAZORPAY_KEY_SECRET)throw Error('Sandbox keys are for local testing only.')
 }
-const db=new DatabaseSync(env.DB_PATH||'shop.sqlite')
-const run=(q,...v)=>db.prepare(q).run(...v), one=(q,...v)=>db.prepare(q).get(...v), all=q=>db.prepare(q).all()
-db.exec(`PRAGMA busy_timeout=5000;
-CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,email TEXT UNIQUE,hash TEXT,admin INTEGER);
-CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,uid INTEGER,expiry INTEGER);
-CREATE TABLE IF NOT EXISTS receipts(oid TEXT PRIMARY KEY,payment TEXT,state TEXT,attempts INTEGER DEFAULT 0,due INTEGER DEFAULT 0);
-CREATE TABLE IF NOT EXISTS products(id INTEGER PRIMARY KEY,data TEXT,stock INTEGER);
-CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,uid INTEGER,nonce TEXT UNIQUE,data TEXT,status TEXT,tracking TEXT,sid TEXT);
-CREATE TABLE IF NOT EXISTS reviews(uid INTEGER,pid INTEGER,rating INTEGER,body TEXT,PRIMARY KEY(uid,pid));`)
-function insert(p){run('INSERT INTO products(data,stock) VALUES(?,?)',JSON.stringify(p),p.s)}
-if(!one('SELECT id FROM products')) JSON.parse(readFileSync('products.json')).forEach(insert)
-const catalog=()=>all('SELECT * FROM products').map(r=>({...JSON.parse(r.data),id:r.id,s:r.stock}))
+const testing=env.NODE_ENV==='test'
+if(!testing&&!env.DATABASE_URL)throw Error('Set DATABASE_URL to a PostgreSQL connection string')
+const db=testing?new (await import('@electric-sql/pglite')).PGlite():
+ new pg.Pool({connectionString:env.DATABASE_URL,max:5,connectionTimeoutMillis:15000})
+if(!testing)db.on('error',e=>console.error('PostgreSQL pool error',e.code))
+
+async function transaction(fn){
+ if(testing)return db.transaction(fn)
+ const client=await db.connect()
+ try{
+  await client.query('BEGIN')
+  const result=await fn(client)
+  await client.query('COMMIT')
+  return result
+ }catch(e){
+  await client.query('ROLLBACK')
+  throw e
+ }finally{client.release()}
+}
+const execute=async(client,sql,...values)=>{
+ const result=await client.query(sql,values)
+ return result.rowCount??result.affectedRows
+}
+const queryRows=async(sql,...values)=>(await db.query(sql,values)).rows
+const firstRow=async(sql,...values)=>(await queryRows(sql,...values))[0]
+const insert=async(p,client=db)=>execute(client,'INSERT INTO products(data,stock) VALUES($1,$2)',JSON.stringify(p),p.s)
+await transaction(async client=>{
+ // Serialize schema and catalog initialization across deployments.
+ await client.query('SELECT pg_advisory_xact_lock(782316)')
+ const schema=`CREATE TABLE IF NOT EXISTS users(id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,email TEXT UNIQUE,hash TEXT,admin INTEGER);
+CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,uid INTEGER,expiry BIGINT);
+CREATE TABLE IF NOT EXISTS receipts(oid TEXT PRIMARY KEY,payment TEXT,state TEXT,attempts INTEGER DEFAULT 0,due BIGINT DEFAULT 0);
+CREATE TABLE IF NOT EXISTS products(id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,data TEXT,stock INTEGER);
+CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,uid INTEGER,nonce TEXT UNIQUE,data TEXT,status TEXT,tracking TEXT,sid TEXT,created_at TIMESTAMPTZ DEFAULT now());
+CREATE TABLE IF NOT EXISTS reviews(uid INTEGER,pid INTEGER,rating INTEGER,body TEXT,updated_at TIMESTAMPTZ DEFAULT now(),PRIMARY KEY(uid,pid))`
+ for(const sql of schema.split(';'))await client.query(sql)
+ if(!(await client.query('SELECT id FROM products LIMIT 1')).rows.length){
+  for(const p of JSON.parse(readFileSync('products.json')))await insert(p,client)
+ }
+})
+const catalog=async()=>(await queryRows('SELECT * FROM products ORDER BY id')).map(r=>({...JSON.parse(r.data),id:r.id,s:r.stock}))
 const token=()=>randomBytes(24).toString('hex')
 const hash=async(p,s=token())=>s+':'+(await promisify(scrypt)(p,s,64)).toString('hex')
 if(env.ADMIN_EMAIL&&env.ADMIN_PASSWORD){
  if(env.ADMIN_PASSWORD.length<12)throw Error('Use at least 12 characters for admin')
  const email=env.ADMIN_EMAIL.trim().toLowerCase()
- const existing=one('SELECT * FROM users WHERE email=?',email)
- if(!existing)run('INSERT INTO users(email,hash,admin) VALUES(?,?,1)',email,await hash(env.ADMIN_PASSWORD))
+ const existing=await firstRow('SELECT * FROM users WHERE email=$1',email)
+ if(!existing)await execute(db,'INSERT INTO users(email,hash,admin) VALUES($1,$2,1)',email,await hash(env.ADMIN_PASSWORD))
  else if(!existing.admin)throw Error('Admin email belongs to a customer. Choose another login.')
  else if(existing.hash!==await hash(env.ADMIN_PASSWORD,existing.hash.split(':')[0])){
   const next=await hash(env.ADMIN_PASSWORD)
-  transaction(()=>{
-   run('DELETE FROM sessions WHERE uid=?',existing.id)
-   run('UPDATE users SET hash=? WHERE id=?',next,existing.id)
+  await transaction(async client=>{
+   await execute(client,'DELETE FROM sessions WHERE uid=$1',existing.id)
+   await execute(client,'UPDATE users SET hash=$1 WHERE id=$2',next,existing.id)
   })
  }
 }
@@ -60,10 +89,6 @@ async function razor(route,body){
  })
  check(response.ok,'Razorpay test service unavailable. Try again later.',502)
  return response.json()
-}
-function transaction(fn){
- db.exec('BEGIN IMMEDIATE')
- try{fn();db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');throw e}
 }
 const sender=env.GMAIL_USER
 const mail=env.NODE_ENV==='test'?nodemailer.createTransport({jsonTransport:true}):
@@ -94,14 +119,14 @@ async function sendReceipts(){
  if(!mail||sending)return
  sending=true
  try{
-  const jobs=db.prepare("SELECT orders.*,payment,attempts FROM receipts JOIN orders ON orders.id=oid WHERE state='Queued' AND due<=? LIMIT 10").all(Date.now())
+  const jobs=await queryRows("SELECT orders.*,payment,attempts FROM receipts JOIN orders ON orders.id=oid WHERE state='Queued' AND due<=$1 LIMIT 10",Date.now())
   for(const job of jobs){
    try{
     const result=await mail.sendMail(receipt(job))
     if(env.NODE_ENV==='test')process.send?.(JSON.parse(result.message))
-    run("UPDATE receipts SET state='Sent' WHERE oid=?",job.id)
+    await execute(db,"UPDATE receipts SET state='Sent' WHERE oid=$1",job.id)
    }catch{
-    run('UPDATE receipts SET state=?,attempts=attempts+1,due=? WHERE oid=?',job.attempts>=5?'Failed':'Queued',Date.now()+60000*2**job.attempts,job.id)
+    await execute(db,'UPDATE receipts SET state=$1,attempts=attempts+1,due=$2 WHERE oid=$3',job.attempts>=5?'Failed':'Queued',Date.now()+60000*2**job.attempts,job.id)
    }
   }
  }finally{sending=false}
@@ -115,9 +140,9 @@ async function refresh(o){
    const payments=await razor('orders/'+o.sid+'/payments')
    const payment=payments.items?.find(p=>p.order_id===o.sid&&p.method==='upi'&&p.status==='captured'&&p.currency==='INR'&&p.amount===s.amount_paid)
    if(!payment?.id)return
-   transaction(()=>{
-    if(run("UPDATE orders SET status='Test paid' WHERE id=? AND status='Awaiting payment'",o.id).changes)
-     run('INSERT INTO receipts(oid,payment,state) VALUES(?,?,?)',o.id,payment.id,mail?'Queued':'Email not configured')
+   await transaction(async client=>{
+    if(await execute(client,"UPDATE orders SET status='Test paid' WHERE id=$1 AND status='Awaiting payment'",o.id))
+     await execute(client,'INSERT INTO receipts(oid,payment,state) VALUES($1,$2,$3)',o.id,payment.id,mail?'Queued':'Email not configured')
    })
    void sendReceipts().catch(()=>console.error('Receipt queue unavailable'))
    return
@@ -142,7 +167,7 @@ createServer(async(req,res)=>{
  }else check(req.method==='GET')
  const f=Object.fromEntries(new URLSearchParams(raw))
  const cookie=req.headers.cookie?.match(/(?:^|; *)nx=([a-f0-9]+)/)?.[1]||''
- u=one('SELECT id,email,admin FROM users JOIN sessions ON uid=id WHERE token=? AND expiry>?',cookie,Date.now())
+ u=await firstRow('SELECT id,email,admin FROM users JOIN sessions ON uid=id WHERE token=$1 AND expiry>$2',cookie,Date.now())
  const show=(title,body)=>res.end(page(title,body,u))
  if(path==='/login'||path==='/signup'){
  const signup=path==='/signup',label=signup?'Sign up':'Log in'
@@ -152,23 +177,23 @@ createServer(async(req,res)=>{
  const k=req.socket.remoteAddress
  if((attempts.get(k)?.until||0)<Date.now())attempts.set(k,{count:0,until:Date.now()+60000})
  check(++attempts.get(k).count<=30,'Try again in a minute.',429)
- let user=one('SELECT * FROM users WHERE email=?',email)
+ let user=await firstRow('SELECT * FROM users WHERE email=$1',email)
  if(signup){
- check(run('INSERT OR IGNORE INTO users(email,hash,admin) VALUES(?,?,0)',email,await hash(f.password)).changes,'Email already registered. Log in instead.')
- user=one('SELECT * FROM users WHERE email=?',email)
+ check(await execute(db,'INSERT INTO users(email,hash,admin) VALUES($1,$2,0) ON CONFLICT(email) DO NOTHING',email,await hash(f.password)),'Email already registered. Log in instead.')
+ user=await firstRow('SELECT * FROM users WHERE email=$1',email)
  }else{
  const candidate=await hash(f.password,user?.hash.split(':')[0])
  check(user&&timingSafeEqual(Buffer.from(candidate),Buffer.from(user.hash)),'Incorrect email or password.',401)
  }
  const t=token()
- run('DELETE FROM sessions WHERE expiry<? OR token=?',Date.now(),cookie)
- run('INSERT INTO sessions VALUES(?,?,?)',t,user.id,Date.now()+604800000)
+ await execute(db,'DELETE FROM sessions WHERE expiry<$1 OR token=$2',Date.now(),cookie)
+ await execute(db,'INSERT INTO sessions VALUES($1,$2,$3)',t,user.id,Date.now()+604800000)
  res.setHeader('Set-Cookie','nx='+t+'; HttpOnly; Path=/; SameSite=Lax; Max-Age=604800'+(origin.startsWith('https:')?'; Secure':''))
  return redirect(user.admin?'/admin':'/')
  }
  if(!u)return redirect('/login')
- if(post&&path==='/logout'){run('DELETE FROM sessions WHERE token=?',cookie);return redirect('/login')}
- const products=catalog()
+ if(post&&path==='/logout'){await execute(db,'DELETE FROM sessions WHERE token=$1',cookie);return redirect('/login')}
+ const products=await catalog()
  if(path==='/'||path==='/nyxen.html'){
  const methods=razorEnabled?[razorLabel]:[]
  return res.end(html.replaceAll('__UID__',String(u.id)).replace('__ADMIN__',u.admin?'<a href="/admin">Admin</a>':'').replace('__PAY__',JSON.stringify(methods)).replace('__PRODUCTS__',()=>JSON.stringify(products).replaceAll('<','\\u003c')))
@@ -177,7 +202,7 @@ createServer(async(req,res)=>{
  check(['n','ph','ad','ci','st','pn','key'].every(k=>f[k]?.trim())&&/^[0-9]{6}$/.test(f.pn)&&/^\d{10,13}$/.test(f.ph.replace(/[ +]/g,'')))
  check(f.py===razorLabel,'Only UPI is accepted.')
  check(razorEnabled,'UPI checkout is unavailable.',503)
- if(one('SELECT id FROM orders WHERE nonce=?',f.key))return redirect('/orders')
+ if(await firstRow('SELECT id FROM orders WHERE nonce=$1',f.key))return redirect('/orders')
  let cart
  try{cart=JSON.parse(f.cart)}catch{}
  check(cart&&Object.keys(cart).length)
@@ -195,17 +220,17 @@ createServer(async(req,res)=>{
   // Sandbox payments must never reserve inventory or enter fulfillment.
   const s=await razor('orders',{amount:total*100,currency:'INR',receipt:id})
   check(/^order_[a-zA-Z0-9]+$/.test(s.id)&&s.amount===total*100&&s.currency==='INR','Invalid gateway response.',502)
-  run('INSERT INTO orders VALUES(?,?,?,?,?,?,?)',id,u.id,f.key,data,'Awaiting payment','',s.id)
+  await execute(db,'INSERT INTO orders(id,uid,nonce,data,status,tracking,sid) VALUES($1,$2,$3,$4,$5,$6,$7)',id,u.id,f.key,data,'Awaiting payment','',s.id)
   return redirect('/pay?id='+id)
  }
  if(path==='/pay'){
-  const o=one('SELECT * FROM orders WHERE uid=? AND id=?',u.id,url.searchParams.get('id')||'')
+  const o=await firstRow('SELECT * FROM orders WHERE uid=$1 AND id=$2',u.id,url.searchParams.get('id')||'')
   check(razorEnabled&&o&&JSON.parse(o.data).f.py===razorLabel,'Test checkout unavailable.',404)
   const back='/orders?id='+o.id
   if(o.status!=='Awaiting payment')return redirect(back)
   if(post){
    if(f.cancel){
-    run("UPDATE orders SET status='Cancelled' WHERE id=? AND status='Awaiting payment'",o.id)
+    await execute(db,"UPDATE orders SET status='Cancelled' WHERE id=$1 AND status='Awaiting payment'",o.id)
     return redirect(back)
    }
    check(o.sid===f.razorpay_order_id&&/^pay_[a-zA-Z0-9]+$/.test(f.razorpay_payment_id)&&/^[a-f0-9]{64}$/.test(f.razorpay_signature),'Invalid payment response.')
@@ -249,31 +274,31 @@ createServer(async(req,res)=>{
  check(admin,'Admin access required.',403)
  if(f.action==='update'){
  check(stages.includes(f.status)&&(!f.tracking||/^https:\/\/[^\s]+$/i.test(f.tracking)))
- check(run("UPDATE orders SET status=?,tracking=? WHERE id=? AND status NOT IN ('Awaiting payment','Cancelled','Test paid')",f.status,f.tracking,f.id).changes)
+ check(await execute(db,"UPDATE orders SET status=$1,tracking=$2 WHERE id=$3 AND status NOT IN ('Awaiting payment','Cancelled','Test paid')",f.status,f.tracking,f.id))
  }else{
  const s=Number(f.stock)
  check(f.stock&&Number.isInteger(s)&&s>=0&&s<=100000)
- if(f.action==='stock')check(run('UPDATE products SET stock=? WHERE id=?',s,f.id).changes)
+ if(f.action==='stock')check(await execute(db,'UPDATE products SET stock=$1 WHERE id=$2',s,f.id))
  else{
  check(f.action==='add'&&cats.includes(f.category)&&f.name?.trim()&&Number.isInteger(+f.price)&&+f.price>0&&+f.price<=1000000&&(!f.image||/^https:\/\/[^\s]+$/i.test(f.image)))
- insert({n:esc(f.name),p:+f.price,s,c:f.category,d:esc(f.description||''),tag:'NEW',img:f.image?[esc(f.image)]:[]})
+ await insert({n:esc(f.name),p:+f.price,s,c:f.category,d:esc(f.description||''),tag:'NEW',img:f.image?[esc(f.image)]:[]})
  }
  }
  return redirect('/admin')
  }
  const id=url.searchParams.get('id')?.trim().toUpperCase()
- const rows=db.prepare('SELECT * FROM orders WHERE (uid=? OR ?=1) AND (?="" OR id=?) ORDER BY rowid DESC'.replace('""',"''")).all(u.id,Number(admin),id||'',id||'')
+ const rows=await queryRows("SELECT * FROM orders WHERE (uid=$1 OR $2=1) AND ($3='' OR id=$3) ORDER BY created_at DESC",u.id,Number(admin),id||'')
  let body=admin?`<h1>Store admin</h1><a href="#inventory">Manage inventory ↓</a><h2>Orders</h2>`:'<h1>My orders</h1>'
  if(!rows.length)body+='<p>No matching orders.</p>'
  for(let o of rows){
  let pay
  if(o.status==='Awaiting payment'){
  pay=await refresh(o).catch(()=>null)
- o=one('SELECT * FROM orders WHERE id=?',o.id)
+ o=await firstRow('SELECT * FROM orders WHERE id=$1',o.id)
  }
  const {items,f,total,delivery,discount,date,email}=JSON.parse(o.data)
  const active=stages.includes(o.status)
- const emailStatus=one('SELECT state FROM receipts WHERE oid=?',o.id)?.state
+ const emailStatus=(await firstRow('SELECT state FROM receipts WHERE oid=$1',o.id))?.state
  if(!admin&&active&&id===o.id&&url.searchParams.has('placed'))body+=`<script>if(localStorage.getItem('nx_c${u.id}')===JSON.stringify(${JSON.stringify(Object.fromEntries(items.map(i=>[i.id,i.q])))}))localStorage.removeItem('nx_c${u.id}');history.replaceState(null,'','/orders?id=${id}')</script>`
  body+=`<article><small>${o.id} · ${date.slice(0,10)}</small><h2>${o.status}</h2>
  ${items.map(i=>esc(i.q+' × '+i.n+' · ₹'+i.p*i.q)).join('<br>')}
@@ -291,10 +316,10 @@ createServer(async(req,res)=>{
  if(path==='/reviews'){
  if(post){
  check(products.some(p=>p.id===+f.pid)&&/^[1-5]$/.test(f.rating)&&f.body?.trim()&&f.body.length<=1000)
- run('INSERT OR REPLACE INTO reviews VALUES(?,?,?,?)',u.id,+f.pid,+f.rating,f.body.trim())
+ await execute(db,'INSERT INTO reviews(uid,pid,rating,body) VALUES($1,$2,$3,$4) ON CONFLICT(uid,pid) DO UPDATE SET rating=excluded.rating,body=excluded.body,updated_at=now()',u.id,+f.pid,+f.rating,f.body.trim())
  return redirect('/reviews')
  }
- const reviews=all('SELECT * FROM reviews ORDER BY rowid DESC')
+ const reviews=await queryRows('SELECT * FROM reviews ORDER BY updated_at DESC')
  return show('Reviews',`<h1>Reviews</h1><article><form method="post"><select name="pid">${products.map(p=>`<option value="${p.id}">${p.n}</option>`).join('')}</select><select name="rating">${opts([5,4,3,2,1])}</select><textarea required name="body" maxlength="1000" placeholder="How was it? Rate from 1 to 5 and share your experience."></textarea><button>Save my review</button></form></article>`+(reviews.map(r=>`<article><small>${products.find(p=>p.id===r.pid).n}</small><h2>${'★'.repeat(r.rating)}</h2>${esc(r.body)}</article>`).join('')||'Be the first to review a product.'))
  }
  check(false,'Page not found.',404)
