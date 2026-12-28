@@ -44,6 +44,7 @@ await transaction(async client=>{
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,uid INTEGER,expiry BIGINT);
 CREATE TABLE IF NOT EXISTS receipts(oid TEXT PRIMARY KEY,payment TEXT,state TEXT,attempts INTEGER DEFAULT 0,due BIGINT DEFAULT 0);
 CREATE TABLE IF NOT EXISTS products(id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,data TEXT,stock INTEGER);
+ALTER TABLE products ADD COLUMN IF NOT EXISTS archived BOOLEAN NOT NULL DEFAULT FALSE;
 CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,uid INTEGER,nonce TEXT UNIQUE,data TEXT,status TEXT,tracking TEXT,sid TEXT,created_at TIMESTAMPTZ DEFAULT now());
 CREATE TABLE IF NOT EXISTS reviews(uid INTEGER,pid INTEGER,rating INTEGER,body TEXT,updated_at TIMESTAMPTZ DEFAULT now(),PRIMARY KEY(uid,pid))`
  for(const sql of schema.split(';'))await client.query(sql)
@@ -51,7 +52,7 @@ CREATE TABLE IF NOT EXISTS reviews(uid INTEGER,pid INTEGER,rating INTEGER,body T
   for(const p of JSON.parse(readFileSync('products.json')))await insert(p,client)
  }
 })
-const catalog=async()=>(await queryRows('SELECT * FROM products ORDER BY id')).map(r=>({...JSON.parse(r.data),id:r.id,s:r.stock}))
+const catalog=async()=>(await queryRows('SELECT * FROM products WHERE NOT archived ORDER BY id')).map(r=>({...JSON.parse(r.data),id:r.id,s:r.stock}))
 const token=()=>randomBytes(24).toString('hex')
 const hash=async(p,s=token())=>s+':'+(await promisify(scrypt)(p,s,64)).toString('hex')
 if(env.ADMIN_EMAIL&&env.ADMIN_PASSWORD){
@@ -303,13 +304,19 @@ createServer(async(req,res)=>{
  const cats=['Chrome Eyewear','Necklaces','Rings','Bracelets','Accessories','Wallets','Miscellaneous']
  if(post){
  check(admin,'Admin access required.',403)
+ if(f.action==='delete'){
+  check(/^\d+$/.test(f.id)&&products.some(p=>p.id===Number(f.id)),'Product unavailable.',404)
+  // Keep the row for payment reconciliation and previously placed orders.
+  check(await execute(db,'UPDATE products SET archived=TRUE WHERE id=$1 AND NOT archived',f.id),'Product unavailable.',404)
+  return redirect('/admin#inventory')
+ }
  if(f.action==='update'){
  check(stages.includes(f.status)&&(!f.tracking||/^https:\/\/[^\s]+$/i.test(f.tracking)))
  check(await execute(db,"UPDATE orders SET status=$1,tracking=$2 WHERE id=$3 AND status=ANY($4::text[])",f.status,f.tracking,f.id,stages))
  }else{
  const s=Number(f.stock)
  check(f.stock&&Number.isInteger(s)&&s>=0&&s<=100000)
- if(f.action==='stock')check(await execute(db,'UPDATE products SET stock=$1 WHERE id=$2',s,f.id))
+ if(f.action==='stock')check(await execute(db,'UPDATE products SET stock=$1 WHERE id=$2 AND NOT archived',s,f.id))
  else{
  check(f.action==='add'&&cats.includes(f.category)&&f.name?.trim()&&Number.isInteger(+f.price)&&+f.price>0&&+f.price<=1000000&&(!f.image||/^https:\/\/[^\s]+$/i.test(f.image)))
  await insert({n:esc(f.name),p:+f.price,s,c:f.category,d:esc(f.description||''),tag:'NEW',img:f.image?[esc(f.image)]:[]})
@@ -341,7 +348,11 @@ createServer(async(req,res)=>{
  ${f.py===testLabel?'<strong>Test only · Do not ship</strong>':''}
  ${admin&&active?`<form method="post"><input type="hidden" name="id" value="${o.id}"><select name="status">${opts(stages,o.status)}</select><input name="tracking" type="url" placeholder="Carrier tracking URL (https)" value="${esc(o.tracking)}"><button name="action" value="update">Update delivery</button></form>`:''}</article>`
  }
- if(admin)body+=`<h2 id="inventory">Inventory</h2><article><form method="post"><input required name="name" placeholder="Product name"><select name="category">${opts(cats)}</select><input name="price" required type="number" min="1" placeholder="Price in ₹"><input name="stock" required type="number" min="0" placeholder="Units available"><input type="url" name="image" placeholder="Photo URL (https)"><textarea name="description" placeholder="Description"></textarea><button name="action" value="add">Add product</button></form></article><p>Set available units to 0 to mark a product sold out.</p>`+products.map(p=>`<article><section>${p.img[0]?`<img src="${p.img[0]}" alt="">`:''}<b>${p.n} · ₹${p.p}</b><form method="post"><input type="hidden" name="id" value="${p.id}"><input aria-label="Stock" type="number" required min="0" name="stock" value="${p.s}"><button name="action" value="stock">Save stock</button></form></section></article>`).join('')
+ if(admin)body+=`<h2 id="inventory">Inventory</h2><article><form method="post"><input required name="name" placeholder="Product name"><select name="category">${opts(cats)}</select><input name="price" required type="number" min="1" placeholder="Price in ₹"><input name="stock" required type="number" min="0" placeholder="Units available"><input type="url" name="image" placeholder="Photo URL (https)"><textarea name="description" placeholder="Description"></textarea><button name="action" value="add">Add product</button></form></article><p>Set available units to 0 to mark a product sold out.</p>`+products.map(p=>`<article><section>${p.img[0]?`<img src="${p.img[0]}" alt="">`:''}<b>${p.n} · ₹${p.p}</b><form method="post"><input type="hidden" name="id" value="${p.id}"><input aria-label="Stock" type="number" required min="0" name="stock" value="${p.s}"><button name="action" value="stock">Save stock</button></form>
+ <form method="post" onsubmit="return confirm('Delete '+this.dataset.product+' from the store? Existing orders will be kept.')" data-product="${p.n}">
+ <input type="hidden" name="id" value="${p.id}">
+ <button name="action" value="delete" style="background:transparent;color:#ffabab;border:1px solid #aa5555">Delete product</button>
+ </form></section></article>`).join('')
  return show(admin?'Admin':'Orders',body)
  }
  if(path==='/reviews'){
@@ -350,8 +361,8 @@ createServer(async(req,res)=>{
  await execute(db,'INSERT INTO reviews(uid,pid,rating,body) VALUES($1,$2,$3,$4) ON CONFLICT(uid,pid) DO UPDATE SET rating=excluded.rating,body=excluded.body,updated_at=now()',u.id,+f.pid,+f.rating,f.body.trim())
  return redirect('/reviews')
  }
- const reviews=await queryRows('SELECT * FROM reviews ORDER BY updated_at DESC')
- return show('Reviews',`<h1>Reviews</h1><article><form method="post"><select name="pid">${products.map(p=>`<option value="${p.id}">${p.n}</option>`).join('')}</select><select name="rating">${opts([5,4,3,2,1])}</select><textarea required name="body" maxlength="1000" placeholder="How was it? Rate from 1 to 5 and share your experience."></textarea><button>Save my review</button></form></article>`+(reviews.map(r=>`<article><small>${products.find(p=>p.id===r.pid).n}</small><h2>${'★'.repeat(r.rating)}</h2>${esc(r.body)}</article>`).join('')||'Be the first to review a product.'))
+ const reviews=await queryRows('SELECT r.* FROM reviews r JOIN products p ON p.id=r.pid WHERE NOT p.archived ORDER BY r.updated_at DESC')
+ return show('Reviews',`<h1>Reviews</h1><article><form method="post"><select name="pid">${products.map(p=>`<option value="${p.id}">${p.n}</option>`).join('')}</select><select name="rating">${opts([5,4,3,2,1])}</select><textarea required name="body" maxlength="1000" placeholder="How was it? Rate from 1 to 5 and share your experience."></textarea><button>Save my review</button></form></article>`+(reviews.map(r=>`<article><small>${products.find(p=>p.id===r.pid)?.n||'Unavailable product'}</small><h2>${'★'.repeat(r.rating)}</h2>${esc(r.body)}</article>`).join('')||'Be the first to review a product.'))
  }
  check(false,'Page not found.',404)
  }catch(e){
