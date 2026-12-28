@@ -3,7 +3,8 @@ import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 const origin='http://127.0.0.1:3189'
 const admin={email:'admin@example.com',password:'test-password-123'}
-const child=spawn(process.execPath,['--import','./mock-razorpay.mjs','server.mjs'],{env:{...process.env,HOST:'127.0.0.1',PUBLIC_URL:origin,PORT:'3189',NODE_ENV:'test',GMAIL_USER:'store@example.com',FREE_DELIVERY:'0',DATABASE_URL:'',ADMIN_EMAIL:admin.email,ADMIN_PASSWORD:admin.password,STRIPE_SECRET_KEY:'',RAZORPAY_KEY_ID:'rzp_test_sample',RAZORPAY_KEY_SECRET:'mocksecret'},stdio:['ignore','pipe','inherit','ipc']})
+const live=process.argv.includes('--live-mock')
+const child=spawn(process.execPath,['--import','./mock-razorpay.mjs','server.mjs'],{env:{...process.env,HOST:'127.0.0.1',PUBLIC_URL:origin,PORT:'3189',NODE_ENV:'test',GMAIL_USER:'store@example.com',FREE_DELIVERY:'0',DATABASE_URL:'',ADMIN_EMAIL:admin.email,ADMIN_PASSWORD:admin.password,STRIPE_SECRET_KEY:'',MOCK_LIVE:live?'1':'0',RAZORPAY_KEY_ID:live?'rzp_live_sample':'rzp_test_sample',RAZORPAY_KEY_SECRET:'mocksecret'},stdio:['ignore','pipe','inherit','ipc']})
 try{
 await Promise.race([once(child.stdout,'data'),once(child,'exit').then(()=>{throw Error('startup failed')})])
 let cookie=''
@@ -30,7 +31,7 @@ assert((await request('/reviews')).includes('&lt;good&gt;'))
 await request('/reviews',{pid:1,rating:5,body:'Replacement review'})
 assert(!(await request('/reviews')).includes('&lt;good&gt;'))
 const order={n:'Buyer',ph:'1234567890',ad:'Street',ci:'City',st:'State',pn:'500001',key:'test',cart:'{"1":2}',code:'NEW',total:1579,py:'Cash on Delivery'}
-const sandbox={...order,py:'Razorpay (test only)',key:'testpay'}
+const sandbox={...order,py:live?'Razorpay UPI':'Razorpay (test only)',key:'testpay'}
 await request('/checkout',sandbox)
 const path=request.location
 const pay=await request(path)
@@ -41,7 +42,17 @@ await request(path,callback,403)
 assert.equal(sent.length,0)
 callback.razorpay_signature=(await import('node:crypto')).createHmac('sha256','mocksecret').update('order_0|pay_1').digest('hex')
 await request(path,callback)
-assert((await request(request.location)).includes('Test paid'))
+if(live){
+ assert(!pay.includes('success@razorpay')&&pay.includes('real payment'))
+ assert((await request(request.location)).includes('Order received'))
+ await request(path,callback)
+ await request('/login',admin)
+ await request('/admin',{action:'update',id:path.split('=')[1],status:'Shipped',tracking:''})
+ assert((await request('/admin')).includes('Shipped'))
+ assert.equal(sent.length,1)
+ assert(sent[0].text.includes('Payment received')&&!sent[0].text.includes('Test order'))
+}else{
+ assert((await request(request.location)).includes('Test paid'))
 await request('/checkout',{...sandbox,key:'cancel'})
 const second=request.location
 assert((await request(second.replace('/pay','/orders'))).includes('Resume payment'))
@@ -78,4 +89,5 @@ for(const value of [id,'Customer ID','customer@example.com','₹1579','₹80','N
 assert(!sent[0].text.includes(admin.password))
 assert((await request('/login')).includes('Log in'))
 console.log('Store and receipt integration tests passed')
+}
 }finally{child.kill()}

@@ -9,7 +9,7 @@ const production=env.NODE_ENV==='production'
 if(production){
  if(!origin.startsWith('https://')||new URL(origin).origin!==origin)throw Error('Set PUBLIC_URL to the HTTPS origin without a trailing slash')
  if(!env.DATABASE_URL||!env.ADMIN_EMAIL?.trim()||!env.ADMIN_PASSWORD)throw Error('Configure DATABASE_URL and admin credentials')
- if(env.RAZORPAY_KEY_ID||env.RAZORPAY_KEY_SECRET)throw Error('Sandbox keys are for local testing only.')
+
 }
 const testing=env.NODE_ENV==='test'
 if(!testing&&!env.DATABASE_URL)throw Error('Set DATABASE_URL to a PostgreSQL connection string')
@@ -77,17 +77,20 @@ const opts=(list,selected)=>list.map(x=>`<option ${x===selected?'selected':''}>$
 const page=(title,body,u)=>`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} • NYXEN</title>
 <style>*{box-sizing:border-box}body{margin:auto;padding:24px;max-width:1050px;background:#080808;color:#eee;font:16px/1.55 Arial,sans-serif;overflow-wrap:anywhere}nav,section{display:flex;align-items:center;gap:20px;flex-wrap:wrap}nav{border-bottom:1px solid #333;padding-bottom:20px}a{color:inherit;text-underline-offset:5px}b.logo,h1{font:900 clamp(36px,6vw,68px)/1 Impact,sans-serif;letter-spacing:-.05em;text-transform:uppercase}b.logo{font-size:30px;margin-right:auto}article,main{border:1px solid #383838;padding:22px;background:#101010;margin:16px 0}main{max-width:440px;margin:9vh auto}form{display:grid;gap:12px}input,textarea,select,button{padding:14px;background:#191919;color:white;border:1px solid #444;font:inherit;width:100%;min-width:0}button{cursor:pointer;background:#eee;color:black;font-weight:bold;text-transform:uppercase;letter-spacing:.08em}button:hover{background:#bbb}nav button{padding:6px;font-size:12px}small{color:#bbb}img{width:85px;height:85px;object-fit:cover}section form{display:flex;flex:1;min-width:210px}section button{width:auto}h2{line-height:1.2}</style>
 <nav><b class="logo">NYXEN</b>${u?`<a href="/">Shop</a><a href="/orders">My orders</a><a href="/reviews">Reviews</a>${u.admin?'<a href="/admin">Admin</a>':''}<form method="post" action="/logout"><button>Log out</button></form>`:''}</nav>${body}</html>`
-const razorLabel='Razorpay (test only)'
+const live=production||(testing&&env.MOCK_LIVE==='1')
+const testLabel='Razorpay (test only)'
+const razorLabel=live?'Razorpay UPI':testLabel
 const keyId=env.RAZORPAY_KEY_ID, secret=env.RAZORPAY_KEY_SECRET
-const razorEnabled=!production&&/^rzp_test_[a-zA-Z0-9]+$/.test(keyId||'')&&Boolean(secret)
+const razorEnabled=(live?/^rzp_live_[a-zA-Z0-9]+$/:/^rzp_test_[a-zA-Z0-9]+$/).test(keyId||'')&&Boolean(secret?.trim())
+if(production&&!razorEnabled)console.warn('UPI disabled: configure a live Razorpay key pair')
 async function razor(route,body){
- check(razorEnabled,'Razorpay test keys are missing.',503)
+ check(razorEnabled,'Razorpay keys are missing.',503)
  const response=await fetch('https://api.razorpay.com/v1/'+route,{
   method:body?'POST':'GET',signal:AbortSignal.timeout(12000),
   headers:{Authorization:'Basic '+Buffer.from(keyId+':'+secret).toString('base64'),'Content-Type':'application/json'},
   body:JSON.stringify(body)
  })
- check(response.ok,'Razorpay test service unavailable. Try again later.',502)
+ check(response.ok,'Razorpay service unavailable. Try again later.',502)
  return response.json()
 }
 const sender=env.GMAIL_USER
@@ -99,10 +102,11 @@ const mail=env.NODE_ENV==='test'?nodemailer.createTransport({jsonTransport:true}
 function receipt(o){
  const {items,f,email,date,discount,delivery,total}=JSON.parse(o.data)
  const subtotal=items.reduce((sum,i)=>sum+i.p*i.q,0)
+ const real=f.py==='Razorpay UPI'
  const text=[
-  'NYXEN • Test order confirmation','No money was charged. This test order will not ship.',
+  ...(real?['NYXEN • Payment received',o.status]:['NYXEN • Test order confirmation','No money was charged. This test order will not ship.']),
   '', 'Order '+o.id, 'Placed '+new Date(date).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST',
-  'Payment • UPI (test) • Captured', 'Payment reference '+o.payment,
+  real?'Payment • UPI • Captured':'Payment • UPI (test) • Captured', 'Payment reference '+o.payment,
   '', 'Items', ...items.map(i=>i.q+' × '+i.n+' at ₹'+i.p+' each = ₹'+i.q*i.p),
   '', 'Subtotal ₹'+subtotal, 'Discount'+(discount?' ('+f.code+')':'')+' ₹'+discount,
   'Delivery ₹'+delivery,'Total ₹'+total,
@@ -112,7 +116,7 @@ function receipt(o){
   '', 'View order after signing in',origin+'/orders?id='+o.id,
   '', 'Questions? Reply to this email.'
  ].join('\n')
- return {from:{name:'NYXEN',address:sender},to:{address:email},subject:'NYXEN • Test order confirmed • '+o.id,text}
+ return {from:{name:'NYXEN',address:sender},to:{address:email},subject:(real?'NYXEN • Payment received • ':'NYXEN • Test order confirmed • ')+o.id,text}
 }
 let sending=false
 async function sendReceipts(){
@@ -132,17 +136,31 @@ async function sendReceipts(){
  }finally{sending=false}
 }
 if(mail)setInterval(()=>sendReceipts().catch(()=>console.error('Receipt queue unavailable')),30000).unref()
-async function refresh(o){
+const review='Payment received - stock issue, contact support'
+async function refresh(o,expectedPayment){
  if(JSON.parse(o.data).f.py===razorLabel){
   if(!o.sid||!razorEnabled)return
   const s=await razor('orders/'+o.sid)
   if(s.id===o.sid&&s.receipt===o.id&&s.status==='paid'&&s.currency==='INR'&&s.amount_paid===JSON.parse(o.data).total*100){
    const payments=await razor('orders/'+o.sid+'/payments')
    const payment=payments.items?.find(p=>p.order_id===o.sid&&p.method==='upi'&&p.status==='captured'&&p.currency==='INR'&&p.amount===s.amount_paid)
-   if(!payment?.id)return
+   if(!payment?.id||payment.amount_refunded>0||payment.refund_status)return
+   if(expectedPayment)check(payment.id===expectedPayment,'Payment mismatch.',403)
    await transaction(async client=>{
-    if(await execute(client,"UPDATE orders SET status='Test paid' WHERE id=$1 AND status='Awaiting payment'",o.id))
-     await execute(client,'INSERT INTO receipts(oid,payment,state) VALUES($1,$2,$3)',o.id,payment.id,mail?'Queued':'Email not configured')
+    // Claim once, even if the callback and order page arrive together.
+    if(!await execute(client,"UPDATE orders SET status=$2 WHERE id=$1 AND status='Awaiting payment'",o.id,live?stages[0]:'Test paid'))return
+    if(live){
+     const items=JSON.parse(o.data).items
+     const locked=await client.query('SELECT id,stock FROM products WHERE id=ANY($1::int[]) ORDER BY id FOR UPDATE',[items.map(i=>i.id)])
+     const stock=new Map(locked.rows.map(p=>[p.id,p.stock]))
+     if(items.every(i=>stock.get(i.id)>=i.q)){
+      for(const i of items)await execute(client,'UPDATE products SET stock=stock-$1 WHERE id=$2',i.q,i.id)
+     }else{
+      await execute(client,'UPDATE orders SET status=$1 WHERE id=$2',review,o.id)
+      console.warn('Paid order requires restock or refund',o.id)
+     }
+    }
+    await execute(client,'INSERT INTO receipts(oid,payment,state) VALUES($1,$2,$3)',o.id,payment.id,mail?'Queued':'Email not configured')
    })
    void sendReceipts().catch(()=>console.error('Receipt queue unavailable'))
    return
@@ -150,6 +168,18 @@ async function refresh(o){
   return '/pay?id='+o.id
  }
 }
+// Recover captured payments even when the customer closes Checkout.
+let checking=false, cursor=''
+async function reconcile(){
+ if(checking)return
+ checking=true
+ try{
+  const pending=await queryRows("SELECT * FROM orders WHERE status='Awaiting payment' AND id>$2 AND data::jsonb->'f'->>'py'=$1 ORDER BY id LIMIT 10",razorLabel,cursor)
+  cursor=pending.length===10?pending.at(-1).id:''
+  for(const o of pending)await refresh(o).catch(()=>console.warn('Payment check failed',o.id))
+ }finally{checking=false}
+}
+if(production&&razorEnabled)setInterval(()=>reconcile().catch(()=>console.warn('Payment checks unavailable')),60000).unref()
 const attempts=new Map()
 createServer(async(req,res)=>{
  res.setHeader('Content-Type','text/html; charset=utf-8')
@@ -217,7 +247,6 @@ createServer(async(req,res)=>{
  check(total===+f.total,'Total changed. Refresh your cart.')
  const id='NX-'+token().slice(0,12).toUpperCase()
  const data=JSON.stringify({items,total,delivery,discount,f,email:u.email,date:new Date().toISOString()})
-  // Sandbox payments must never reserve inventory or enter fulfillment.
   const s=await razor('orders',{amount:total*100,currency:'INR',receipt:id})
   check(/^order_[a-zA-Z0-9]+$/.test(s.id)&&s.amount===total*100&&s.currency==='INR','Invalid gateway response.',502)
   await execute(db,'INSERT INTO orders(id,uid,nonce,data,status,tracking,sid) VALUES($1,$2,$3,$4,$5,$6,$7)',id,u.id,f.key,data,'Awaiting payment','',s.id)
@@ -225,27 +254,28 @@ createServer(async(req,res)=>{
  }
  if(path==='/pay'){
   const o=await firstRow('SELECT * FROM orders WHERE uid=$1 AND id=$2',u.id,url.searchParams.get('id')||'')
-  check(razorEnabled&&o&&JSON.parse(o.data).f.py===razorLabel,'Test checkout unavailable.',404)
+  check(razorEnabled&&o&&JSON.parse(o.data).f.py===razorLabel,'Checkout unavailable.',404)
   const back='/orders?id='+o.id
   if(o.status!=='Awaiting payment')return redirect(back)
   if(post){
-   if(f.cancel){
+   if(f.cancel&&!live){
     await execute(db,"UPDATE orders SET status='Cancelled' WHERE id=$1 AND status='Awaiting payment'",o.id)
     return redirect(back)
    }
    check(o.sid===f.razorpay_order_id&&/^pay_[a-zA-Z0-9]+$/.test(f.razorpay_payment_id)&&/^[a-f0-9]{64}$/.test(f.razorpay_signature),'Invalid payment response.')
    const digest=createHmac('sha256',secret).update(o.sid+'|'+f.razorpay_payment_id).digest()
    check(timingSafeEqual(digest,Buffer.from(f.razorpay_signature,'hex')),'Invalid payment signature.',403)
-   await refresh(o)
-   return redirect(back)
+   await refresh(o,f.razorpay_payment_id)
+   return redirect(back+(live?'&placed=1':''))
   }
   const total=JSON.parse(o.data).total
-  const options={config:{display:{blocks:{upionly:{name:"Pay with UPI",instruments:[{method:"upi"}]}},sequence:["block.upionly"],preferences:{show_default_blocks:false}}},key:keyId,amount:total*100,currency:'INR',name:'NYXEN',order_id:o.sid,description:'Test only • '+o.id}
-  return show('Test checkout',`<main><small>NYXEN / ${o.id}</small><h1>Test checkout</h1>
-   <p>₹${total} · No real charge or shipment. Your cart stays saved.</p>
-   <p>For UPI tests, enter <b>success@razorpay</b> in the UPI ID field. Skip QR scanning and real payment apps.</p>
+  const options={config:{display:{blocks:{upionly:{name:"Pay with UPI",instruments:[{method:"upi"}]}},sequence:["block.upionly"],preferences:{show_default_blocks:false}}},key:keyId,amount:total*100,currency:'INR',name:'NYXEN',order_id:o.sid,description:live?o.id:'Test only • '+o.id}
+  const title=live?'UPI checkout':'Test checkout'
+  return show(title,`<main><small>NYXEN / ${o.id}</small><h1>${title}</h1>
+   ${live?'<p>Pay ₹'+total+' via Razorpay. This is a real payment.</p>':`<p>₹${total} · No real charge or shipment. Your cart stays saved.</p>
+   <p>For UPI tests, enter <b>success@razorpay</b> in the UPI ID field. Skip QR scanning and real payment apps.</p>`}
    <form method="post" id="result"><button type="button" id="start">Pay with UPI</button>
-   <button name="cancel" value="1">Cancel test</button></form><p id="notice" role="status"></p></main>
+   ${live?'<a href="/orders">Return to orders</a>':'<button name="cancel" value="1">Cancel test</button>'}</form><p id="notice" role="status"></p></main>
    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
    <script>
    const note=document.querySelector('#notice'),form=document.querySelector('#result')
@@ -258,7 +288,7 @@ createServer(async(req,res)=>{
       field.type='hidden';field.name=name;field.value=response[name];form.append(field)
      }
      form.submit()
-    },modal:{ondismiss(){if(!note.textContent)note.textContent='Checkout closed. Retry or cancel this test.'}}})
+    },modal:{ondismiss(){if(!note.textContent)note.textContent='Checkout closed. Check My orders before retrying.'}}})
     checkout.on('payment.failed',response=>{
      note.textContent=response.error?.description||'Payment failed. Please retry.'
     })
@@ -274,7 +304,7 @@ createServer(async(req,res)=>{
  check(admin,'Admin access required.',403)
  if(f.action==='update'){
  check(stages.includes(f.status)&&(!f.tracking||/^https:\/\/[^\s]+$/i.test(f.tracking)))
- check(await execute(db,"UPDATE orders SET status=$1,tracking=$2 WHERE id=$3 AND status NOT IN ('Awaiting payment','Cancelled','Test paid')",f.status,f.tracking,f.id))
+ check(await execute(db,"UPDATE orders SET status=$1,tracking=$2 WHERE id=$3 AND status=ANY($4::text[])",f.status,f.tracking,f.id,stages))
  }else{
  const s=Number(f.stock)
  check(f.stock&&Number.isInteger(s)&&s>=0&&s<=100000)
@@ -302,12 +332,12 @@ createServer(async(req,res)=>{
  if(!admin&&active&&id===o.id&&url.searchParams.has('placed'))body+=`<script>if(localStorage.getItem('nx_c${u.id}')===JSON.stringify(${JSON.stringify(Object.fromEntries(items.map(i=>[i.id,i.q])))}))localStorage.removeItem('nx_c${u.id}');history.replaceState(null,'','/orders?id=${id}')</script>`
  body+=`<article><small>${o.id} · ${date.slice(0,10)}</small><h2>${o.status}</h2>
  ${items.map(i=>esc(i.q+' × '+i.n+' · ₹'+i.p*i.q)).join('<br>')}
- <p>Delivery ₹${delivery} · Savings ₹${discount} · <b>₹${total} / ${f.py===razorLabel?'UPI (test)':esc(f.py)}</b></p>
+ <p>Delivery ₹${delivery} · Savings ₹${discount} · <b>₹${total} / ${f.py===testLabel?'UPI (test)':esc(f.py)}</b></p>
  ${emailStatus?'<small>Confirmation email · '+esc(emailStatus)+'</small>':''}
  <p>${[f.n,f.ph,email,f.em,f.ad,f.ci,f.st,f.pn,f.no].filter(Boolean).map(esc).join(' · ')}</p>
  ${o.tracking?`<p><a href="${esc(o.tracking)}" rel="noreferrer">Track with carrier ↗</a></p>`:''}
  ${!admin&&pay?`<a href="${esc(pay)}">Resume payment</a>`:''}
- ${f.py===razorLabel?'<strong>Test only · Do not ship</strong>':''}
+ ${f.py===testLabel?'<strong>Test only · Do not ship</strong>':''}
  ${admin&&active?`<form method="post"><input type="hidden" name="id" value="${o.id}"><select name="status">${opts(stages,o.status)}</select><input name="tracking" type="url" placeholder="Carrier tracking URL (https)" value="${esc(o.tracking)}"><button name="action" value="update">Update delivery</button></form>`:''}</article>`
  }
  if(admin)body+=`<h2 id="inventory">Inventory</h2><article><form method="post"><input required name="name" placeholder="Product name"><select name="category">${opts(cats)}</select><input name="price" required type="number" min="1" placeholder="Price in ₹"><input name="stock" required type="number" min="0" placeholder="Units available"><input type="url" name="image" placeholder="Photo URL (https)"><textarea name="description" placeholder="Description"></textarea><button name="action" value="add">Add product</button></form></article><p>Set available units to 0 to mark a product sold out.</p>`+products.map(p=>`<article><section>${p.img[0]?`<img src="${p.img[0]}" alt="">`:''}<b>${p.n} · ₹${p.p}</b><form method="post"><input type="hidden" name="id" value="${p.id}"><input aria-label="Stock" type="number" required min="0" name="stock" value="${p.s}"><button name="action" value="stock">Save stock</button></form></section></article>`).join('')
