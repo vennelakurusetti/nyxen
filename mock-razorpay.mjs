@@ -4,7 +4,7 @@ globalThis.fetch=async(url,options)=>{
  assert(url.startsWith('https://api.razorpay.com/v1/orders'))
  if(options.method==='POST'){
   const data=JSON.parse(options.body)
-  assert([157900,239700].includes(data.amount))
+  assert([157900,239700,79900].includes(data.amount))
   const id='order_'+orders.size
   orders.set(id,{...data,id,status:'created',amount_paid:0})
   return Response.json(orders.get(id))

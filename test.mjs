@@ -76,6 +76,15 @@ await request('/login',admin)
 assert((await request('/admin')).includes('Buyer'))
 await request('/admin',{action:'update',id:path.split('=')[1],status:'Shipped',tracking:''},400)
 await request('/admin',{action:'add',name:'Chain',category:'Necklaces',price:600,stock:1})
+const adminCookie=cookie
+cookie=customer
+const promo={...sandbox,key:'ship',cart:'{"1":1}',code:'sasaank2011',total:799}
+await request('/checkout',{...promo,total:700},400)
+await request('/checkout',{...promo,code:'INVALID'},400)
+await request('/checkout',promo)
+const shippingOrder=await request(request.location.replace('/pay','/orders'))
+assert(shippingOrder.includes('Delivery ₹0')&&shippingOrder.includes('Savings ₹0')&&shippingOrder.includes('₹799'))
+cookie=adminCookie
 await request('/admin',{action:'stock',id:1,stock:0})
 cookie=customer
 assert((await request('/orders?id='+id)).includes('Test paid'))

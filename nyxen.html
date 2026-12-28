@@ -103,7 +103,7 @@ header{flex-wrap:wrap}#cb{white-space:nowrap}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 // ===== OWNER CONFIG: edit these =====
-const CFG={wa:"919441781460",email:"nyxen.official011@gmail.com",ig:"https://www.instagram.com/nyxen.official_011",ship:__FEE__,free:2000,gst:0,minCode:800,codes:{NEW:99,CHROME:99},drop:null /* e.g. "2027-01-15T18:00:00+05:30" */,pay:[]};
+const CFG={wa:"919441781460",email:"nyxen.official011@gmail.com",ig:"https://www.instagram.com/nyxen.official_011",ship:__FEE__,free:2000,gst:0,shipCode:"SASAANK2011",minCode:800,codes:{NEW:99,CHROME:99},drop:null /* e.g. "2027-01-15T18:00:00+05:30" */,pay:[]};
 const CATS=["Chrome Eyewear","Necklaces","Rings","Bracelets","Accessories","Wallets","Miscellaneous"];
 // img: add image URLs/data to show real photos. PLACEHOLDER items are not real products.
 const P=__PRODUCTS__;
@@ -145,7 +145,7 @@ function detail(id){const p=P.find(x=>x.id==id);let q=1;
   if(e.target.id=="ad"){add(id,q);$("#pd").classList.remove("on")}}}
 function add(id,n){const p=P.find(x=>x.id==id);cart[id]=Math.min(p.s,(cart[id]||0)+n);sv("nx_c__UID__",cart);cnt();toast("Added to cart")}
 function cnt(){$("#cb").textContent="Cart "+Object.values(cart).reduce((a,b)=>a+b,0)}
-function totals(){const sub=Object.entries(cart).reduce((a,[i,q])=>a+q*P.find(x=>x.id==i).p,0);const dc=code&&sub>=CFG.minCode?CFG.codes[code]:0,gst=Math.round((sub-dc)*CFG.gst/100),sh=sub?(sub>CFG.free?0:CFG.ship):0;return{sub,dc,gst,sh,t:sub?sub-dc+gst+sh:0}}
+function totals(){const sub=Object.entries(cart).reduce((a,[i,q])=>a+q*P.find(x=>x.id==i).p,0);const dc=code&&code!==CFG.shipCode&&sub>=CFG.minCode?CFG.codes[code]:0,gst=Math.round((sub-dc)*CFG.gst/100),sh=sub?(sub>CFG.free||code===CFG.shipCode?0:CFG.ship):0;return{sub,dc,gst,sh,t:sub?sub-dc+gst+sh:0}}
 function rc(){const k=Object.keys(cart).filter(i=>P.find(x=>x.id==i));
  if(!k.length){$("#cl").innerHTML='<p class="dis" style="font-size:34px;margin:30px 0">Your cart is empty.</p><button class="btn" data-x data-go="#shop">Explore collection</button>';return}
  const t=totals();
@@ -155,7 +155,7 @@ $("#cb").onclick=()=>{rc();$("#cart").classList.add("on")};
 document.addEventListener("click",e=>{if(e.target.closest("[data-x]")){document.querySelectorAll(".ov").forEach(o=>o.classList.remove("on"));const g=e.target.closest("[data-go]");if(g)location.hash=g.dataset.go}
  if(e.target.classList.contains("ov"))e.target.classList.remove("on")});
 $("#cl").addEventListener("click",e=>{const b=e.target.closest("[data-c]");if(b){const i=b.dataset.c,d=+b.dataset.d,p=P.find(x=>x.id==i);if(!d)delete cart[i];else{cart[i]=Math.min(p.s,cart[i]+d);if(cart[i]<1)delete cart[i]}sv("nx_c__UID__",cart);cnt();rc()}
- if(e.target.id=="ap"){const v=$("#cc").value.trim().toUpperCase(),t=totals();if(!v){code="";rc();return}if(!CFG.codes.hasOwnProperty(v)){toast("Invalid code");return}if(t.sub<CFG.minCode){toast("Minimum order "+inr(CFG.minCode)+" for this code");return}code=v;toast("Code applied");rc();return}
+ if(e.target.id=="ap"){const v=$("#cc").value.trim().toUpperCase(),t=totals();if(!v){code="";rc();return}if(v===CFG.shipCode){code=v;toast("Free delivery applied");rc();return}if(!CFG.codes.hasOwnProperty(v)){toast("Invalid code");return}if(t.sub<CFG.minCode){toast("Minimum order "+inr(CFG.minCode)+" for this code");return}code=v;toast("Code applied");rc();return}
  if(e.target.id=="co")checkout()});
 function checkout(){const t=totals();
  $("#pb").innerHTML=`<h2 class="s">Checkout</h2><form id="ck" method="post" action="/checkout"><input name="n" placeholder="Full name" required><input name="ph" type="tel" placeholder="Phone" required pattern="[0-9+ ]{10,15}"><input name="em" type="email" placeholder="Email (optional)"><textarea name="ad" rows="2" placeholder="Full delivery address" required></textarea><input name="ci" placeholder="City" required><input name="st" placeholder="State" required><input name="pn" placeholder="Postal code" required pattern="[0-9]{6}"><input type="hidden" name="py" value="${CFG.pay[0]||''}"><small>${CFG.pay[0]==='Razorpay UPI'?'UPI via Razorpay · Live payment':CFG.pay.length?'UPI test mode. No real charge or shipment.':'UPI unavailable'}</small><textarea name="no" rows="2" placeholder="Order notes (optional)"></textarea>

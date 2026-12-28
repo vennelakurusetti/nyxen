@@ -242,8 +242,9 @@ createServer(async(req,res)=>{
  return {id:p.id,n:p.n,p:p.p,q}
  })
  const sub=items.reduce((a,i)=>a+i.p*i.q,0)
- check(!f.code||(['NEW','CHROME'].includes(f.code)&&sub>=800),'Coupon unavailable.')
- const delivery=sub>2000?0:deliveryFee,discount=f.code?99:0,total=sub+delivery-discount
+ const freeShipping=f.code?.trim().toUpperCase()==='SASAANK2011'
+ check(!f.code||freeShipping||(['NEW','CHROME'].includes(f.code)&&sub>=800),'Coupon unavailable.')
+ const delivery=freeShipping||sub>2000?0:deliveryFee,discount=f.code&&!freeShipping?99:0,total=sub+delivery-discount
  check(total===+f.total,'Total changed. Refresh your cart.')
  const id='NX-'+token().slice(0,12).toUpperCase()
  const data=JSON.stringify({items,total,delivery,discount,f,email:u.email,date:new Date().toISOString()})
